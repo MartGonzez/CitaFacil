@@ -78,6 +78,7 @@ const QR_PALETTES = {
 let currentQrPaletteKey = 'emerald';
 let currentTenant = null;
 let allBookingsCache = [];
+let editingStaffIndex = null;
 
 document.addEventListener('DOMContentLoaded', () => {
     onAuthStateChanged(auth, async (user) => {
@@ -152,11 +153,16 @@ document.addEventListener('DOMContentLoaded', () => {
         profileForm.addEventListener('submit', handleUpdateProfile);
     }
 
-    // Agregar profesional / barbero al equipo
+    // Agregar / guardar edición de profesional / barbero al equipo
     const btnAddStaff = document.getElementById('btn-add-staff');
     if (btnAddStaff) {
-        btnAddStaff.addEventListener('click', handleAddStaffMember);
+        btnAddStaff.addEventListener('click', handleSaveStaffMember);
     }
+
+    const btnCancelEditStaff = document.getElementById('btn-cancel-edit-staff');
+    const btnCancelStaffBottom = document.getElementById('btn-cancel-staff-bottom');
+    if (btnCancelEditStaff) btnCancelEditStaff.addEventListener('click', cancelStaffEdit);
+    if (btnCancelStaffBottom) btnCancelStaffBottom.addEventListener('click', cancelStaffEdit);
 
     // Filtros de Citas
     const filterOrder = document.getElementById('filter-order');
@@ -383,6 +389,97 @@ async function loadTenantProfile(uid) {
     }
 }
 
+function startEditStaffMember(index) {
+    if (!currentTenant || !Array.isArray(currentTenant.staffMembers)) return;
+    const member = currentTenant.staffMembers[index];
+    if (!member) return;
+
+    editingStaffIndex = index;
+
+    const addBox = document.getElementById('staff-add-box');
+    const banner = document.getElementById('staff-form-mode-banner');
+    const editingLabel = document.getElementById('staff-editing-label');
+    const nameInput = document.getElementById('new-staff-name');
+    const roleInput = document.getElementById('new-staff-role');
+    const photoFileInput = document.getElementById('upload-staff-photo');
+    const photoUrlInput = document.getElementById('new-staff-photo-url');
+    const previewBox = document.getElementById('staff-edit-photo-preview');
+    const saveBtn = document.getElementById('btn-add-staff');
+    const cancelBottomBtn = document.getElementById('btn-cancel-staff-bottom');
+
+    if (addBox) addBox.style.display = 'block';
+    if (banner) banner.classList.remove('hidden');
+    if (editingLabel) editingLabel.textContent = `✏️ Editando a: ${member.name}`;
+
+    nameInput.value = member.name || '';
+    roleInput.value = member.role || '';
+    if (photoFileInput) photoFileInput.value = '';
+    photoUrlInput.value = (member.photoUrl && member.photoUrl.startsWith('http')) ? member.photoUrl : '';
+
+    if (previewBox) {
+        if (member.photoUrl) {
+            previewBox.classList.remove('hidden');
+            previewBox.innerHTML = `
+                <div style="display: inline-flex; align-items: center; gap: 10px; background: var(--white); padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border);">
+                    <img src="${member.photoUrl}" alt="${member.name}" style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover;">
+                    <span style="font-size: 12px; color: var(--muted);">Foto actual (sube otra solo si quieres cambiarla)</span>
+                    <button type="button" id="btn-remove-staff-photo" style="background: #fef2f2; border: 1px solid #fee2e2; color: var(--danger); font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 6px; cursor: pointer;">Quitar foto</button>
+                </div>
+            `;
+            document.getElementById('btn-remove-staff-photo').addEventListener('click', () => {
+                previewBox.dataset.removePhoto = 'true';
+                photoUrlInput.value = '';
+                previewBox.innerHTML = '<span style="font-size: 12px; color: var(--danger); font-weight: 600;">Se quitará la foto al guardar.</span>';
+            });
+            delete previewBox.dataset.removePhoto;
+        } else {
+            previewBox.classList.add('hidden');
+            previewBox.innerHTML = '';
+            delete previewBox.dataset.removePhoto;
+        }
+    }
+
+    if (saveBtn) {
+        saveBtn.textContent = '💾 Guardar Cambios del Profesional';
+        saveBtn.style.background = 'var(--primary)';
+    }
+    if (cancelBottomBtn) cancelBottomBtn.classList.remove('hidden');
+
+    renderStaffManagement();
+    if (addBox) addBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function cancelStaffEdit() {
+    editingStaffIndex = null;
+
+    const banner = document.getElementById('staff-form-mode-banner');
+    const nameInput = document.getElementById('new-staff-name');
+    const roleInput = document.getElementById('new-staff-role');
+    const photoFileInput = document.getElementById('upload-staff-photo');
+    const photoUrlInput = document.getElementById('new-staff-photo-url');
+    const previewBox = document.getElementById('staff-edit-photo-preview');
+    const saveBtn = document.getElementById('btn-add-staff');
+    const cancelBottomBtn = document.getElementById('btn-cancel-staff-bottom');
+
+    if (banner) banner.classList.add('hidden');
+    if (nameInput) nameInput.value = '';
+    if (roleInput) roleInput.value = '';
+    if (photoFileInput) photoFileInput.value = '';
+    if (photoUrlInput) photoUrlInput.value = '';
+    if (previewBox) {
+        previewBox.classList.add('hidden');
+        previewBox.innerHTML = '';
+        delete previewBox.dataset.removePhoto;
+    }
+    if (saveBtn) {
+        saveBtn.textContent = '+ Agregar Profesional al Equipo';
+        saveBtn.style.background = '';
+    }
+    if (cancelBottomBtn) cancelBottomBtn.classList.add('hidden');
+
+    renderStaffManagement();
+}
+
 // Gestión de equipo / barberos en Mi Perfil
 function renderStaffManagement() {
     if (!currentTenant) return;
@@ -405,7 +502,9 @@ function renderStaffManagement() {
 
     const addBox = document.getElementById('staff-add-box');
     if (addBox) {
-        addBox.style.display = (staffList.length >= maxStaff) ? 'none' : 'block';
+        // Mostrar formulario si aún hay cupos O si estamos editando uno existente
+        const shouldShowForm = (staffList.length < maxStaff) || (editingStaffIndex !== null);
+        addBox.style.display = shouldShowForm ? 'block' : 'none';
     }
 
     // Actualizar filtro de profesionales en Citas Agendadas
@@ -434,7 +533,7 @@ function renderStaffManagement() {
 
     staffList.forEach((member, idx) => {
         const item = document.createElement('div');
-        item.className = 'staff-admin-card';
+        item.className = 'staff-admin-card' + (editingStaffIndex === idx ? ' editing' : '');
 
         const imgHtml = member.photoUrl
             ? `<img src="${member.photoUrl}" alt="${member.name}">`
@@ -445,29 +544,41 @@ function renderStaffManagement() {
             <div style="flex: 1; min-width: 0;">
                 <strong style="display:block; font-size: 14.5px; color: var(--dark);">${member.name}</strong>
                 <span style="display:block; font-size: 12px; color: var(--muted);">${member.role || 'Profesional'}</span>
-                <button type="button" class="btn-delete-thumb" style="margin-top: 8px; width: auto; padding: 4px 10px;">🗑️ Quitar</button>
+                <div style="display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap;">
+                    <button type="button" class="btn-edit-staff">✏️ Editar</button>
+                    <button type="button" class="btn-delete-thumb" style="width: auto; padding: 4px 10px;">🗑️ Quitar</button>
+                </div>
             </div>
         `;
 
-        item.querySelector('button').addEventListener('click', async () => {
+        item.querySelector('.btn-edit-staff').addEventListener('click', () => {
+            startEditStaffMember(idx);
+        });
+
+        item.querySelector('.btn-delete-thumb').addEventListener('click', async () => {
             if (!confirm(`¿Quitar a ${member.name} del equipo?`)) return;
+            if (editingStaffIndex === idx) {
+                editingStaffIndex = null;
+            }
             const updatedList = [...staffList];
             updatedList.splice(idx, 1);
             await updateDoc(doc(db, "tenants", currentTenant.id), { staffMembers: updatedList });
             currentTenant.staffMembers = updatedList;
-            renderStaffManagement();
+            cancelStaffEdit();
         });
 
         listEl.appendChild(item);
     });
 }
 
-async function handleAddStaffMember() {
+async function handleSaveStaffMember() {
     if (!currentTenant) return;
     const maxStaff = Number(currentTenant.maxStaff) || 1;
     const staffList = Array.isArray(currentTenant.staffMembers) ? [...currentTenant.staffMembers] : [];
 
-    if (staffList.length >= maxStaff) {
+    const isEditing = editingStaffIndex !== null && staffList[editingStaffIndex];
+
+    if (!isEditing && staffList.length >= maxStaff) {
         alert(`Ya alcanzaste el máximo de ${maxStaff} profesionales para este local.`);
         return;
     }
@@ -476,6 +587,7 @@ async function handleAddStaffMember() {
     const roleInput = document.getElementById('new-staff-role');
     const photoFileInput = document.getElementById('upload-staff-photo');
     const photoUrlInput = document.getElementById('new-staff-photo-url');
+    const previewBox = document.getElementById('staff-edit-photo-preview');
     const btn = document.getElementById('btn-add-staff');
 
     const name = nameInput.value.trim();
@@ -487,37 +599,51 @@ async function handleAddStaffMember() {
     }
 
     btn.disabled = true;
-    btn.textContent = "Guardando profesional...";
+    btn.textContent = isEditing ? "Guardando cambios..." : "Guardando profesional...";
 
     try {
-        let photoUrl = photoUrlInput.value.trim();
+        let photoUrl = '';
+
+        if (isEditing) {
+            const existingMember = staffList[editingStaffIndex];
+            const removeRequested = previewBox && previewBox.dataset.removePhoto === 'true';
+            photoUrl = removeRequested ? '' : (existingMember.photoUrl || '');
+        }
+
+        if (photoUrlInput.value.trim() !== '') {
+            photoUrl = photoUrlInput.value.trim();
+        }
+
         if (photoFileInput && photoFileInput.files.length > 0) {
             photoUrl = await fileToWebPBase64(photoFileInput.files[0], 400, 0.8);
         }
 
-        const newMember = {
-            id: 'staff_' + Date.now(),
-            name,
-            role,
-            photoUrl
-        };
+        if (isEditing) {
+            staffList[editingStaffIndex] = {
+                ...staffList[editingStaffIndex],
+                name,
+                role,
+                photoUrl
+            };
+        } else {
+            staffList.push({
+                id: 'staff_' + Date.now(),
+                name,
+                role,
+                photoUrl
+            });
+        }
 
-        staffList.push(newMember);
         await updateDoc(doc(db, "tenants", currentTenant.id), { staffMembers: staffList });
         currentTenant.staffMembers = staffList;
 
-        nameInput.value = '';
-        roleInput.value = '';
-        if (photoFileInput) photoFileInput.value = '';
-        photoUrlInput.value = '';
-
-        renderStaffManagement();
+        cancelStaffEdit();
     } catch (error) {
-        console.error("Error agregando profesional:", error);
-        alert("No se pudo agregar el profesional: " + error.message);
+        console.error("Error guardando profesional:", error);
+        alert("No se pudo guardar el profesional: " + error.message);
     } finally {
         btn.disabled = false;
-        btn.textContent = "+ Agregar Profesional al Equipo";
+        btn.textContent = editingStaffIndex !== null ? "💾 Guardar Cambios del Profesional" : "+ Agregar Profesional al Equipo";
     }
 }
 
