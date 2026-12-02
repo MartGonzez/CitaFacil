@@ -47,7 +47,7 @@
 
         .staff-admin-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
             gap: 14px;
             margin-top: 14px;
         }
@@ -60,6 +60,12 @@
             display: flex;
             align-items: center;
             gap: 12px;
+            transition: border-color 0.2s ease;
+        }
+
+        .staff-admin-card.editing {
+            border-color: var(--primary);
+            background: #ecfdf5;
         }
 
         .staff-admin-card img, .staff-admin-placeholder {
@@ -75,6 +81,22 @@
             align-items: center;
             justify-content: center;
             font-size: 24px;
+        }
+
+        .btn-edit-staff {
+            padding: 4px 10px;
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            color: #1d4ed8;
+            font-size: 11px;
+            font-weight: 700;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .btn-edit-staff:hover {
+            background: #dbeafe;
         }
 
         /* Estilos de impresión: imprime solo el cartel QR limpio */
@@ -260,10 +282,15 @@
                 <div id="staff-management-card" class="service-form-card hidden" style="margin-top: 24px;">
                     <h3>💈 Equipo / Profesionales del Local (<span id="staff-count-badge">0</span>/<span id="staff-max-badge">2</span>)</h3>
                     <p style="font-size: 13.5px; color: var(--muted); margin-bottom: 16px;">
-                        Agrega a cada barbero o especialista con su foto para que tus clientes puedan elegir con quién agendar.
+                        Agrega o edita a cada barbero o especialista con su foto para que tus clientes puedan elegir con quién agendar.
                     </p>
 
-                    <div id="staff-add-box">
+                    <div id="staff-add-box" style="background: var(--bg-light); padding: 16px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 16px;">
+                        <div id="staff-form-mode-banner" class="hidden" style="display: flex; justify-content: space-between; align-items: center; background: #dbeafe; color: #1e40af; padding: 8px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 700; margin-bottom: 12px;">
+                            <span id="staff-editing-label">✏️ Editando profesional</span>
+                            <button type="button" id="btn-cancel-edit-staff" style="background: none; border: none; color: #1e40af; font-weight: 800; cursor: pointer; text-decoration: underline;">Cancelar</button>
+                        </div>
+
                         <div class="form-row">
                             <div class="form-field">
                                 <label for="new-staff-name">Nombre del Profesional</label>
@@ -284,7 +311,13 @@
                                 <input type="text" id="new-staff-photo-url" placeholder="https://...">
                             </div>
                         </div>
-                        <button type="button" id="btn-add-staff" class="btn-secondary" style="margin-bottom: 16px;">+ Agregar Profesional al Equipo</button>
+
+                        <div id="staff-edit-photo-preview" class="hidden" style="margin-bottom: 12px;"></div>
+
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                            <button type="button" id="btn-add-staff" class="btn-secondary">+ Agregar Profesional al Equipo</button>
+                            <button type="button" id="btn-cancel-staff-bottom" class="btn-logout hidden" style="padding: 10px 16px;">Cancelar Edición</button>
+                        </div>
                     </div>
 
                     <div id="staff-list-admin" class="staff-admin-grid"></div>
