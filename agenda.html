@@ -46,8 +46,14 @@
                     </div>
                 </div>
 
+                <!-- PASO OPCIONAL: SOLO SE MUESTRA SI EL LOCAL TIENE 2 O MÁS PROFESIONALES -->
+                <div class="step-group hidden" id="staff-step-group">
+                    <span class="step-title" id="staff-step-title">2. Elige tu profesional</span>
+                    <div class="staff-grid" id="staff-container"></div>
+                </div>
+
                 <div class="step-group">
-                    <span class="step-title">2. Elige fecha y hora</span>
+                    <span class="step-title" id="datetime-step-title">2. Elige fecha y hora</span>
                     <input type="date" id="booking-date" class="date-input" required>
                     <div class="slots-grid" id="slots-container">
                         <p class="info-text">Selecciona una fecha para ver horas disponibles.</p>
@@ -55,7 +61,7 @@
                 </div>
 
                 <div class="step-group">
-                    <span class="step-title">3. Tus datos</span>
+                    <span class="step-title" id="client-step-title">3. Tus datos</span>
                     <div class="form-field">
                         <label for="client-name">Nombre completo</label>
                         <input type="text" id="client-name" placeholder="Ej: Mateo González" required>
