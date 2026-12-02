@@ -10,7 +10,9 @@ import {
 
 let currentTenant = null;
 let selectedService = null;
+let selectedStaff = null;
 let selectedSlot = null;
+let hasMultipleStaff = false;
 
 document.addEventListener('DOMContentLoaded', async () => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -145,6 +147,7 @@ async function loadTenantData(slug) {
         }
 
         await loadServices(tenantDoc.id);
+        setupStaffSelector();
 
         if (!currentTenant.isPaused) {
             const selectedDate = dateInput ? dateInput.value : new Date().toISOString().split('T')[0];
@@ -156,6 +159,61 @@ async function loadTenantData(slug) {
         nameEl.textContent = "Error de conexión";
         addressEl.textContent = "📍 Error con Firebase";
         servicesContainer.innerHTML = `<p class="info-text" style="color:red;">No se pudieron cargar los datos.</p>`;
+    }
+}
+
+function setupStaffSelector() {
+    const staffList = Array.isArray(currentTenant.staffMembers) ? currentTenant.staffMembers : [];
+    const maxStaff = Number(currentTenant.maxStaff) || 1;
+
+    // Solo activar selector si el local tiene configurado > 1 profesional y al menos 2 creados
+    if (maxStaff > 1 && staffList.length >= 2) {
+        hasMultipleStaff = true;
+        const staffStep = document.getElementById('staff-step-group');
+        const staffContainer = document.getElementById('staff-container');
+        const datetimeTitle = document.getElementById('datetime-step-title');
+        const clientTitle = document.getElementById('client-step-title');
+
+        if (staffStep) staffStep.classList.remove('hidden');
+        if (datetimeTitle) datetimeTitle.textContent = '3. Elige fecha y hora';
+        if (clientTitle) clientTitle.textContent = '4. Tus datos';
+
+        staffContainer.innerHTML = '';
+
+        // Seleccionar por defecto el primero para agilizar flujo
+        selectedStaff = staffList[0];
+
+        staffList.forEach((member, idx) => {
+            const card = document.createElement('div');
+            card.className = 'staff-card' + (idx === 0 ? ' selected' : '');
+
+            const avatarHtml = member.photoUrl
+                ? `<div class="staff-avatar"><img src="${member.photoUrl}" alt="${member.name}"></div>`
+                : `<div class="staff-avatar">💈</div>`;
+
+            card.innerHTML = `
+                ${avatarHtml}
+                <div class="staff-name">${member.name}</div>
+                <div class="staff-role">${member.role || 'Profesional'}</div>
+            `;
+
+            card.addEventListener('click', () => {
+                document.querySelectorAll('.staff-card').forEach(c => c.classList.remove('selected'));
+                card.classList.add('selected');
+                selectedStaff = member;
+
+                const currentDate = document.getElementById('booking-date').value;
+                if (currentDate) {
+                    loadAvailableSlots(currentDate);
+                }
+                checkFormValidity();
+            });
+
+            staffContainer.appendChild(card);
+        });
+    } else {
+        hasMultipleStaff = false;
+        selectedStaff = staffList.length === 1 ? staffList[0] : null;
     }
 }
 
@@ -234,6 +292,11 @@ async function loadAvailableSlots(selectedDate) {
 
     if (!currentTenant) return;
 
+    if (hasMultipleStaff && !selectedStaff) {
+        slotsContainer.innerHTML = `<p class="info-text">Primero selecciona un profesional arriba.</p>`;
+        return;
+    }
+
     const dateParts = selectedDate.split('-');
     const dateObj = new Date(Number(dateParts[0]), Number(dateParts[1]) - 1, Number(dateParts[2]));
     const dayOfWeek = dateObj.getDay();
@@ -264,7 +327,14 @@ async function loadAvailableSlots(selectedDate) {
             const data = doc.data();
             const status = data.status || 'confirmed';
             if (status === 'confirmed' || status === 'pending') {
-                occupiedSlots.push(data.time);
+                // Si hay múltiples profesionales, solo bloquear la hora si coincide con el profesional elegido
+                if (hasMultipleStaff && selectedStaff) {
+                    if (data.staffId === selectedStaff.id || (!data.staffId && selectedStaff.id === currentTenant.staffMembers?.[0]?.id)) {
+                        occupiedSlots.push(data.time);
+                    }
+                } else {
+                    occupiedSlots.push(data.time);
+                }
             }
         });
 
@@ -272,7 +342,7 @@ async function loadAvailableSlots(selectedDate) {
 
         slotsContainer.innerHTML = '';
         if (freeSlots.length === 0) {
-            slotsContainer.innerHTML = `<p class="info-text">No hay horas disponibles para la fecha seleccionada.</p>`;
+            slotsContainer.innerHTML = `<p class="info-text">No hay horas disponibles para esta fecha${selectedStaff ? ` con ${selectedStaff.name}` : ''}.</p>`;
             return;
         }
 
@@ -303,7 +373,9 @@ function checkFormValidity() {
     const clientPhone = document.getElementById('client-phone').value.trim();
     const submitBtn = document.getElementById('btn-submit');
 
-    if (selectedService && selectedSlot && clientName !== '' && clientPhone !== '') {
+    const staffOk = !hasMultipleStaff || Boolean(selectedStaff);
+
+    if (selectedService && staffOk && selectedSlot && clientName !== '' && clientPhone !== '') {
         submitBtn.disabled = false;
     } else {
         submitBtn.disabled = true;
@@ -331,6 +403,8 @@ async function handleBookingSubmit(e) {
             serviceId: selectedService.id,
             serviceName: selectedService.name,
             servicePrice: selectedService.price,
+            staffId: selectedStaff ? selectedStaff.id : null,
+            staffName: selectedStaff ? selectedStaff.name : null,
             date: date,
             time: selectedSlot,
             clientName: clientName,
@@ -345,16 +419,19 @@ async function handleBookingSubmit(e) {
         const successScreen = document.getElementById('success-screen');
         successScreen.classList.remove('hidden');
 
+        const staffMsgPart = selectedStaff ? ` con <strong>${selectedStaff.name}</strong>` : '';
         document.getElementById('success-message').innerHTML = `
-            Hola <strong>${clientName}</strong>, tu cita para <strong>${selectedService.name}</strong> 
+            Hola <strong>${clientName}</strong>, tu cita para <strong>${selectedService.name}</strong>${staffMsgPart} 
             ha quedado agendada para el <strong>${date}</strong> a las <strong>${selectedSlot} hrs</strong>.
         `;
 
         const tenantPhone = currentTenant.phone || '56912345678';
+        const staffWaLine = selectedStaff ? `💈 Profesional: ${selectedStaff.name}\n` : '';
         const msg = encodeURIComponent(
             `¡Hola! Acabo de agendar una cita mediante CitaFácil.\n\n` +
             `👤 Cliente: ${clientName}\n` +
             `✂️ Servicio: ${selectedService.name}\n` +
+            staffWaLine +
             `📅 Fecha: ${date}\n` +
             `⏰ Hora: ${selectedSlot} hrs`
         );
