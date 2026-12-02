@@ -20,7 +20,7 @@ import {
     where
 } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js";
 
-// CORREO DE ADMINISTRADOR (Solo este correo verá el panel para crear clientes)
+// CORREO DE ADMINISTRADOR (Solo este correo verá el módulo Admin Cuentas)
 const SUPER_ADMIN_EMAIL = "martgonzez@gmail.com";
 
 // 6 PALETAS DE COLORES PARA EL CARTEL Y CÓDIGO QR
@@ -86,12 +86,17 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('dashboard-container').classList.remove('hidden');
             document.getElementById('user-email-display').textContent = user.email;
 
+            const isSuperAdmin = (user.email || '').toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase();
             const masterNav = document.getElementById('nav-master-admin');
             if (masterNav) {
-                masterNav.style.display = (user.email === SUPER_ADMIN_EMAIL) ? 'flex' : 'none';
+                masterNav.style.display = isSuperAdmin ? 'flex' : 'none';
             }
 
             await loadTenantProfile(user.uid);
+
+            if (isSuperAdmin) {
+                await loadAllTenantsForMaster();
+            }
         } else {
             document.getElementById('auth-container').classList.remove('hidden');
             document.getElementById('dashboard-container').classList.add('hidden');
@@ -147,13 +152,21 @@ document.addEventListener('DOMContentLoaded', () => {
         profileForm.addEventListener('submit', handleUpdateProfile);
     }
 
+    // Agregar profesional / barbero al equipo
+    const btnAddStaff = document.getElementById('btn-add-staff');
+    if (btnAddStaff) {
+        btnAddStaff.addEventListener('click', handleAddStaffMember);
+    }
+
     // Filtros de Citas
     const filterOrder = document.getElementById('filter-order');
+    const filterStaff = document.getElementById('filter-staff');
     const filterDate = document.getElementById('filter-date');
     const filterStatus = document.getElementById('filter-status');
     const btnClearDate = document.getElementById('btn-clear-date');
 
     if (filterOrder) filterOrder.addEventListener('change', renderFilteredBookings);
+    if (filterStaff) filterStaff.addEventListener('change', renderFilteredBookings);
     if (filterDate) filterDate.addEventListener('change', renderFilteredBookings);
     if (filterStatus) filterStatus.addEventListener('change', renderFilteredBookings);
 
@@ -211,6 +224,7 @@ async function handleCreateClientAccount(e) {
         .replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
     const email = document.getElementById('new-client-email').value.trim();
     const password = document.getElementById('new-client-password').value.trim();
+    const maxStaff = Number(document.getElementById('new-client-max-staff').value) || 1;
     const phone = document.getElementById('new-client-phone').value.trim();
     const address = document.getElementById('new-client-address').value.trim();
 
@@ -243,6 +257,8 @@ async function handleCreateClientAccount(e) {
             address: address,
             plan: "lifetime",
             isLifetime: true,
+            maxStaff: maxStaff,
+            staffMembers: [],
             startHour: "09:00",
             endHour: "19:00",
             workingDays: [1, 2, 3, 4, 5, 6],
@@ -277,6 +293,7 @@ async function handleCreateClientAccount(e) {
         }
 
         document.getElementById('create-client-form').reset();
+        await loadAllTenantsForMaster();
 
     } catch (error) {
         console.error("Error creando cliente:", error);
@@ -285,6 +302,63 @@ async function handleCreateClientAccount(e) {
     } finally {
         btn.disabled = false;
         btn.textContent = "Crear Cuenta Vitalicia y Generar Link";
+    }
+}
+
+// Cargar listado de negocios para el SuperAdmin
+async function loadAllTenantsForMaster() {
+    const container = document.getElementById('master-tenants-list');
+    if (!container) return;
+
+    try {
+        const snap = await getDocs(collection(db, "tenants"));
+        container.innerHTML = '';
+
+        if (snap.empty) {
+            container.innerHTML = '<p class="loading-text">Aún no hay negocios creados.</p>';
+            return;
+        }
+
+        snap.forEach(docSnap => {
+            const t = docSnap.data();
+            const currentMax = Number(t.maxStaff) || 1;
+            const staffCount = Array.isArray(t.staffMembers) ? t.staffMembers.length : 0;
+
+            const card = document.createElement('div');
+            card.className = 'booking-card-item';
+            card.innerHTML = `
+                <h4>${t.name || 'Sin nombre'}</h4>
+                <div class="booking-meta">
+                    <strong>Slug:</strong> <a href="agenda.html?b=${t.slug}" target="_blank" style="color:var(--primary); font-weight:700;">/${t.slug} ↗</a><br>
+                    <strong>Correo:</strong> ${t.email || '—'}<br>
+                    <strong>Equipo:</strong> ${staffCount} de ${currentMax} cupos configurados
+                </div>
+                <div style="display:flex; gap:8px; align-items:center; margin-top:10px;">
+                    <label style="font-size:12px; font-weight:700; color:var(--dark);">Cupo Barberos:</label>
+                    <select class="master-staff-limit" data-uid="${docSnap.id}" style="padding:6px 10px; border-radius:8px; border:1.5px solid var(--border); font-family:inherit; font-weight:600;">
+                        <option value="1" ${currentMax === 1 ? 'selected' : ''}>1</option>
+                        <option value="2" ${currentMax === 2 ? 'selected' : ''}>2</option>
+                        <option value="3" ${currentMax === 3 ? 'selected' : ''}>3</option>
+                        <option value="4" ${currentMax === 4 ? 'selected' : ''}>4</option>
+                        <option value="6" ${currentMax === 6 ? 'selected' : ''}>6</option>
+                    </select>
+                </div>
+            `;
+
+            card.querySelector('.master-staff-limit').addEventListener('change', async (e) => {
+                const newLimit = Number(e.target.value);
+                await updateDoc(doc(db, "tenants", docSnap.id), { maxStaff: newLimit });
+                if (currentTenant && currentTenant.id === docSnap.id) {
+                    currentTenant.maxStaff = newLimit;
+                    renderStaffManagement();
+                }
+                alert(`Cupo actualizado a ${newLimit} profesional(es) para ${t.name}.`);
+            });
+
+            container.appendChild(card);
+        });
+    } catch (err) {
+        console.error("Error listando clientes:", err);
     }
 }
 
@@ -299,12 +373,151 @@ async function loadTenantProfile(uid) {
             document.getElementById('btn-visit-public').href = `agenda.html?b=${currentTenant.slug}`;
 
             renderQrSection(publicUrl);
+            renderStaffManagement();
             populateProfileForm();
             await loadBookings();
             await loadServicesAdmin();
         }
     } catch (error) {
         console.error("Error al cargar perfil:", error);
+    }
+}
+
+// Gestión de equipo / barberos en Mi Perfil
+function renderStaffManagement() {
+    if (!currentTenant) return;
+    const maxStaff = Number(currentTenant.maxStaff) || 1;
+    const card = document.getElementById('staff-management-card');
+    const filterStaffWrapper = document.getElementById('filter-staff-wrapper');
+    const filterStaffSelect = document.getElementById('filter-staff');
+
+    if (maxStaff <= 1) {
+        if (card) card.classList.add('hidden');
+        if (filterStaffWrapper) filterStaffWrapper.classList.add('hidden');
+        return;
+    }
+
+    if (card) card.classList.remove('hidden');
+
+    const staffList = Array.isArray(currentTenant.staffMembers) ? currentTenant.staffMembers : [];
+    document.getElementById('staff-count-badge').textContent = staffList.length;
+    document.getElementById('staff-max-badge').textContent = maxStaff;
+
+    const addBox = document.getElementById('staff-add-box');
+    if (addBox) {
+        addBox.style.display = (staffList.length >= maxStaff) ? 'none' : 'block';
+    }
+
+    // Actualizar filtro de profesionales en Citas Agendadas
+    if (filterStaffWrapper && filterStaffSelect) {
+        if (staffList.length >= 2) {
+            filterStaffWrapper.classList.remove('hidden');
+            filterStaffSelect.innerHTML = '<option value="all">Todos los profesionales</option>';
+            staffList.forEach(m => {
+                const opt = document.createElement('option');
+                opt.value = m.id;
+                opt.textContent = m.name;
+                filterStaffSelect.appendChild(opt);
+            });
+        } else {
+            filterStaffWrapper.classList.add('hidden');
+        }
+    }
+
+    const listEl = document.getElementById('staff-list-admin');
+    listEl.innerHTML = '';
+
+    if (staffList.length === 0) {
+        listEl.innerHTML = '<p class="loading-text">Aún no has agregado a los profesionales de tu local.</p>';
+        return;
+    }
+
+    staffList.forEach((member, idx) => {
+        const item = document.createElement('div');
+        item.className = 'staff-admin-card';
+
+        const imgHtml = member.photoUrl
+            ? `<img src="${member.photoUrl}" alt="${member.name}">`
+            : `<div class="staff-admin-placeholder">💈</div>`;
+
+        item.innerHTML = `
+            ${imgHtml}
+            <div style="flex: 1; min-width: 0;">
+                <strong style="display:block; font-size: 14.5px; color: var(--dark);">${member.name}</strong>
+                <span style="display:block; font-size: 12px; color: var(--muted);">${member.role || 'Profesional'}</span>
+                <button type="button" class="btn-delete-thumb" style="margin-top: 8px; width: auto; padding: 4px 10px;">🗑️ Quitar</button>
+            </div>
+        `;
+
+        item.querySelector('button').addEventListener('click', async () => {
+            if (!confirm(`¿Quitar a ${member.name} del equipo?`)) return;
+            const updatedList = [...staffList];
+            updatedList.splice(idx, 1);
+            await updateDoc(doc(db, "tenants", currentTenant.id), { staffMembers: updatedList });
+            currentTenant.staffMembers = updatedList;
+            renderStaffManagement();
+        });
+
+        listEl.appendChild(item);
+    });
+}
+
+async function handleAddStaffMember() {
+    if (!currentTenant) return;
+    const maxStaff = Number(currentTenant.maxStaff) || 1;
+    const staffList = Array.isArray(currentTenant.staffMembers) ? [...currentTenant.staffMembers] : [];
+
+    if (staffList.length >= maxStaff) {
+        alert(`Ya alcanzaste el máximo de ${maxStaff} profesionales para este local.`);
+        return;
+    }
+
+    const nameInput = document.getElementById('new-staff-name');
+    const roleInput = document.getElementById('new-staff-role');
+    const photoFileInput = document.getElementById('upload-staff-photo');
+    const photoUrlInput = document.getElementById('new-staff-photo-url');
+    const btn = document.getElementById('btn-add-staff');
+
+    const name = nameInput.value.trim();
+    const role = roleInput.value.trim() || 'Barbero / Profesional';
+
+    if (!name) {
+        alert("Ingresa el nombre del profesional.");
+        return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = "Guardando profesional...";
+
+    try {
+        let photoUrl = photoUrlInput.value.trim();
+        if (photoFileInput && photoFileInput.files.length > 0) {
+            photoUrl = await fileToWebPBase64(photoFileInput.files[0], 400, 0.8);
+        }
+
+        const newMember = {
+            id: 'staff_' + Date.now(),
+            name,
+            role,
+            photoUrl
+        };
+
+        staffList.push(newMember);
+        await updateDoc(doc(db, "tenants", currentTenant.id), { staffMembers: staffList });
+        currentTenant.staffMembers = staffList;
+
+        nameInput.value = '';
+        roleInput.value = '';
+        if (photoFileInput) photoFileInput.value = '';
+        photoUrlInput.value = '';
+
+        renderStaffManagement();
+    } catch (error) {
+        console.error("Error agregando profesional:", error);
+        alert("No se pudo agregar el profesional: " + error.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = "+ Agregar Profesional al Equipo";
     }
 }
 
@@ -366,35 +579,29 @@ function downloadQrPosterAsPng() {
     posterCanvas.height = H;
     const ctx = posterCanvas.getContext('2d');
 
-    // Fondo blanco
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, W, H);
 
-    // Borde exterior
     ctx.strokeStyle = '#e2e8f0';
     ctx.lineWidth = 6;
     ctx.strokeRect(3, 3, W - 6, H - 6);
 
-    // Cabecera con color seleccionado
     const grad = ctx.createLinearGradient(0, 0, W, 220);
     grad.addColorStop(0, palette.dark);
     grad.addColorStop(1, palette.main);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, 220);
 
-    // Subtítulo cabecera
     ctx.fillStyle = palette.subtext;
     ctx.font = 'bold 22px Inter, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('RESERVA ONLINE 24/7', W / 2, 75);
 
-    // Nombre del negocio
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 44px Inter, sans-serif';
     const bizName = (currentTenant.name || 'Mi Negocio').slice(0, 28);
     ctx.fillText(bizName, W / 2, 148);
 
-    // Texto invitación
     ctx.fillStyle = palette.dark;
     ctx.font = '800 32px Inter, sans-serif';
     ctx.fillText('¡Agenda tu próxima hora aquí!', W / 2, 305);
@@ -403,7 +610,6 @@ function downloadQrPosterAsPng() {
     ctx.font = '500 24px Inter, sans-serif';
     ctx.fillText('Escanea el código con la cámara de tu celular', W / 2, 348);
 
-    // Recuadro punteado alrededor del QR
     const qrSize = 360;
     const qrX = (W - qrSize) / 2;
     const qrY = 395;
@@ -415,10 +621,8 @@ function downloadQrPosterAsPng() {
     ctx.strokeRect(qrX - 24, qrY - 24, qrSize + 48, qrSize + 48);
     ctx.restore();
 
-    // Dibujar QR escalado
     ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize);
 
-    // Caja inferior con URL
     ctx.fillStyle = palette.lightBg;
     ctx.fillRect(90, 820, W - 180, 84);
     ctx.strokeStyle = palette.lightBorder;
@@ -434,12 +638,10 @@ function downloadQrPosterAsPng() {
     ctx.font = '800 24px Inter, sans-serif';
     ctx.fillText(shortUrl, W / 2, 886);
 
-    // Pie
     ctx.fillStyle = '#64748b';
     ctx.font = '600 20px Inter, sans-serif';
     ctx.fillText('Agendamiento rápido con CitaFácil', W / 2, 950);
 
-    // Descargar PNG
     const link = document.createElement('a');
     link.download = `QR-Agenda-${currentTenant.slug || 'citafacil'}.png`;
     link.href = posterCanvas.toDataURL('image/png');
@@ -630,7 +832,6 @@ async function handleUpdateProfile(e) {
     const galleryFilesInput = document.getElementById('upload-gallery-files');
     const newFilesCount = galleryFilesInput ? galleryFilesInput.files.length : 0;
 
-    // Validar máximo de 6 elementos en total (fotos + posts de Instagram)
     const totalProjected = existingPhotos.length + newHttpPhotos.length + newFilesCount;
     if (totalProjected > 6) {
         const disponibles = Math.max(0, 6 - existingPhotos.length);
@@ -748,14 +949,12 @@ function getRelativeTimeInfo(dateStr, timeStr) {
     const now = new Date();
     const diffMs = targetDate - now;
 
-    // Formatear fecha legible en español (Ej: "vie, 27 nov")
     const formattedDate = targetDate.toLocaleDateString('es-CL', {
         weekday: 'short',
         day: 'numeric',
         month: 'short'
     });
 
-    // Comparación por día calendario (medianoche a medianoche)
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const targetDayStart = new Date(year, month - 1, day);
     const diffDays = Math.round((targetDayStart - todayStart) / (1000 * 60 * 60 * 24));
@@ -782,7 +981,6 @@ function getRelativeTimeInfo(dateStr, timeStr) {
         };
     }
 
-    // Es HOY (faltan horas o minutos)
     if (diffDays === 0) {
         const diffMins = Math.round(diffMs / (1000 * 60));
         const diffHours = Math.floor(diffMins / 60);
@@ -805,7 +1003,6 @@ function getRelativeTimeInfo(dateStr, timeStr) {
         };
     }
 
-    // Es MAÑANA
     if (diffDays === 1) {
         return {
             label: 'Mañana',
@@ -817,7 +1014,6 @@ function getRelativeTimeInfo(dateStr, timeStr) {
         };
     }
 
-    // Menos de 1 semana (2 a 6 días)
     if (diffDays < 7) {
         return {
             label: `En ${diffDays} días`,
@@ -829,7 +1025,6 @@ function getRelativeTimeInfo(dateStr, timeStr) {
         };
     }
 
-    // 1 semana o más
     const weeks = Math.floor(diffDays / 7);
     const extraDays = diffDays % 7;
     let weekLabel = weeks === 1 ? 'En 1 semana' : `En ${weeks} semanas`;
@@ -850,6 +1045,7 @@ function getRelativeTimeInfo(dateStr, timeStr) {
 function renderFilteredBookings() {
     const listContainer = document.getElementById('bookings-list');
     const selectedOrder = document.getElementById('filter-order')?.value || 'upcoming';
+    const selectedStaff = document.getElementById('filter-staff')?.value || 'all';
     const selectedDate = document.getElementById('filter-date')?.value || '';
     const selectedStatus = document.getElementById('filter-status')?.value || 'all';
 
@@ -862,8 +1058,9 @@ function renderFilteredBookings() {
         const matchesDate = !selectedDate || b.date === selectedDate;
         const status = b.status || 'confirmed';
         const matchesStatus = selectedStatus === 'all' || status === selectedStatus;
+        const matchesStaff = selectedStaff === 'all' || b.staffId === selectedStaff;
         const matchesUpcoming = (selectedOrder !== 'upcoming' || selectedDate !== '') ? true : (b.date >= todayStr);
-        return matchesDate && matchesStatus && matchesUpcoming;
+        return matchesDate && matchesStatus && matchesStaff && matchesUpcoming;
     });
 
     if (filtered.length === 0) {
@@ -871,7 +1068,6 @@ function renderFilteredBookings() {
         return;
     }
 
-    // Ordenar cronológicamente (fecha + hora)
     filtered.sort((a, b) => {
         const dtA = `${a.date}T${a.time || '00:00'}`;
         const dtB = `${b.date}T${b.time || '00:00'}`;
@@ -886,6 +1082,7 @@ function renderFilteredBookings() {
         if (status === 'no-vino') statusBadge = '<span style="color:#4b5563; font-weight:700;">No vino</span>';
 
         const timeInfo = getRelativeTimeInfo(b.date, b.time);
+        const staffLine = b.staffName ? `<strong>Profesional:</strong> 💈 ${b.staffName}<br>` : '';
 
         const card = document.createElement('div');
         card.className = 'booking-card-item';
@@ -903,6 +1100,7 @@ function renderFilteredBookings() {
 
             <h4 style="font-size: 17px; margin-bottom: 6px;">${b.clientName}</h4>
             <div class="booking-meta">
+                ${staffLine}
                 <strong>Servicio:</strong> ${b.serviceName} ($${Number(b.servicePrice).toLocaleString('es-CL')})<br>
                 <strong>Fecha exacta:</strong> ${b.date}<br>
                 <strong>Estado:</strong> ${statusBadge}
