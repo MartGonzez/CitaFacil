@@ -45,6 +45,38 @@
             border: 1px solid rgba(0,0,0,0.15);
         }
 
+        .staff-admin-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 14px;
+            margin-top: 14px;
+        }
+
+        .staff-admin-card {
+            background: var(--bg-light);
+            border: 1.5px solid var(--border);
+            border-radius: 14px;
+            padding: 14px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .staff-admin-card img, .staff-admin-placeholder {
+            width: 54px;
+            height: 54px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid var(--white);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            flex-shrink: 0;
+            background: #e2e8f0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+        }
+
         /* Estilos de impresión: imprime solo el cartel QR limpio */
         @media print {
             body * {
@@ -109,8 +141,8 @@
                     <button class="nav-item" data-tab="tab-services">✂️ Servicios y Precios</button>
                     <button class="nav-item" data-tab="tab-settings">⚙️ Mi Perfil y Horarios</button>
                     <button class="nav-item" data-tab="tab-qr">📱 Mi Código QR</button>
-                    <!-- SOLO VISIBLE PARA TI -->
-                    <button class="nav-item" id="nav-master-admin" data-tab="tab-master" style="display: none; background: #fffbeb; color: #b45309; border: 1px solid #fde68a;">👑 Crear Cliente (Admin)</button>
+                    <!-- SOLO VISIBLE PARA TI (martgonzez@gmail.com) -->
+                    <button class="nav-item" id="nav-master-admin" data-tab="tab-master" style="display: none; background: #fffbeb; color: #b45309; border: 1px solid #fde68a;">👑 Admin Cuentas</button>
                 </nav>
             </div>
 
@@ -132,7 +164,7 @@
                 </header>
 
                 <div class="filters-bar" style="display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px;">
-                    <div class="form-field" style="margin-bottom:0; flex: 1; min-width: 190px;">
+                    <div class="form-field" style="margin-bottom:0; flex: 1; min-width: 175px;">
                         <label for="filter-order">Orden / Vista:</label>
                         <select id="filter-order" style="width: 100%; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 10px; font-family: inherit; background: var(--white);">
                             <option value="upcoming" selected>⏳ Más próximas primero</option>
@@ -141,7 +173,14 @@
                         </select>
                     </div>
 
-                    <div class="form-field" style="margin-bottom:0; flex: 1; min-width: 190px;">
+                    <div class="form-field hidden" id="filter-staff-wrapper" style="margin-bottom:0; flex: 1; min-width: 175px;">
+                        <label for="filter-staff">Profesional / Barbero:</label>
+                        <select id="filter-staff" style="width: 100%; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 10px; font-family: inherit; background: var(--white);">
+                            <option value="all">Todos los profesionales</option>
+                        </select>
+                    </div>
+
+                    <div class="form-field" style="margin-bottom:0; flex: 1; min-width: 175px;">
                         <label for="filter-date">Fecha específica (Opcional):</label>
                         <div style="display: flex; gap: 6px;">
                             <input type="date" id="filter-date" class="date-picker-admin" style="flex: 1;">
@@ -149,7 +188,7 @@
                         </div>
                     </div>
 
-                    <div class="form-field" style="margin-bottom:0; flex: 1; min-width: 190px;">
+                    <div class="form-field" style="margin-bottom:0; flex: 1; min-width: 175px;">
                         <label for="filter-status">Estado de la Cita:</label>
                         <select id="filter-status" style="width: 100%; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 10px; font-family: inherit; background: var(--white);">
                             <option value="all">Todas</option>
@@ -199,7 +238,7 @@
                 </div>
             </section>
 
-            <!-- TAB 3: CONFIGURACIÓN LANDING PAGE Y HORARIOS -->
+            <!-- TAB 3: CONFIGURACIÓN LANDING PAGE, EQUIPO Y HORARIOS -->
             <section id="tab-settings" class="tab-pane">
                 <header class="content-header">
                     <div>
@@ -215,6 +254,40 @@
                         <button id="btn-copy-url" class="btn-secondary">Copiar Link</button>
                     </div>
                     <a id="btn-visit-public" href="#" target="_blank" class="btn-outline-primary">Ver Agenda Pública ↗</a>
+                </div>
+
+                <!-- SECCIÓN EQUIPO / BARBEROS (SOLO VISIBLE SI TIENE HABILITADOS 2 O MÁS PROFESIONALES) -->
+                <div id="staff-management-card" class="service-form-card hidden" style="margin-top: 24px;">
+                    <h3>💈 Equipo / Profesionales del Local (<span id="staff-count-badge">0</span>/<span id="staff-max-badge">2</span>)</h3>
+                    <p style="font-size: 13.5px; color: var(--muted); margin-bottom: 16px;">
+                        Agrega a cada barbero o especialista con su foto para que tus clientes puedan elegir con quién agendar.
+                    </p>
+
+                    <div id="staff-add-box">
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="new-staff-name">Nombre del Profesional</label>
+                                <input type="text" id="new-staff-name" placeholder="Ej: Matías / Barbero 1">
+                            </div>
+                            <div class="form-field">
+                                <label for="new-staff-role">Especialidad / Cargo</label>
+                                <input type="text" id="new-staff-role" placeholder="Ej: Barbero Master / Degradados">
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="upload-staff-photo">Subir Foto del Profesional</label>
+                                <input type="file" id="upload-staff-photo" accept="image/*">
+                            </div>
+                            <div class="form-field">
+                                <label for="new-staff-photo-url">O pegar URL de Foto (Opcional)</label>
+                                <input type="text" id="new-staff-photo-url" placeholder="https://...">
+                            </div>
+                        </div>
+                        <button type="button" id="btn-add-staff" class="btn-secondary" style="margin-bottom: 16px;">+ Agregar Profesional al Equipo</button>
+                    </div>
+
+                    <div id="staff-list-admin" class="staff-admin-grid"></div>
                 </div>
 
                 <form id="profile-config-form" class="service-form-card" style="margin-top: 24px;">
@@ -388,7 +461,6 @@
                     <!-- CARTEL VISUAL IMPRIMIBLE -->
                     <div id="printable-qr-poster" style="width: 100%; max-width: 380px; background: #ffffff; border-radius: 24px; border: 2px solid #e2e8f0; box-shadow: 0 14px 35px rgba(0, 0, 0, 0.08); overflow: hidden; text-align: center;">
                         
-                        <!-- Cabecera con color dinámico -->
                         <div id="qr-poster-header" style="background: linear-gradient(135deg, #064e3b 0%, #059669 100%); color: #ffffff; padding: 26px 20px 22px;">
                             <span style="display: inline-block; background: rgba(255,255,255,0.18); padding: 4px 12px; border-radius: 20px; font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 10px;">
                                 📅 Reserva Online 24/7
@@ -398,7 +470,6 @@
                             </h3>
                         </div>
 
-                        <!-- Cuerpo con el QR -->
                         <div style="padding: 28px 24px 24px;">
                             <p id="qr-invite-title" style="font-size: 15px; font-weight: 700; color: #064e3b; margin-bottom: 6px;">
                                 ¡Agenda tu próxima hora aquí!
@@ -417,14 +488,12 @@
                             </div>
                         </div>
 
-                        <!-- Pie del Cartel -->
                         <div style="background: #f8fafc; padding: 12px 16px; border-top: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: center; gap: 6px;">
                             <span style="font-size: 11.5px; color: #64748b; font-weight: 600;">Agendamiento rápido con</span>
                             <strong id="qr-brand-accent" style="font-size: 12.5px; color: #059669; font-weight: 800;">CitaFácil</strong>
                         </div>
                     </div>
 
-                    <!-- BOTONES DE ACCIÓN -->
                     <div style="display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;">
                         <button type="button" id="btn-print-qr" class="btn-primary" style="display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px;">
                             🖨️ Imprimir Cartel QR
@@ -437,17 +506,17 @@
                 </div>
             </section>
 
-            <!-- TAB 5: CREADOR DE CLIENTES (EXCLUSIVO SUPERADMIN) -->
+            <!-- TAB 5: CREADOR Y GESTOR DE CLIENTES (EXCLUSIVO SUPERADMIN martgonzez@gmail.com) -->
             <section id="tab-master" class="tab-pane">
                 <header class="content-header">
                     <div>
-                        <h2>👑 Crear Nueva Cuenta de Cliente</h2>
-                        <p>Registra un nuevo negocio vendido en terreno sin cerrar tu sesión actual.</p>
+                        <h2>👑 Administración de Cuentas CitaFácil</h2>
+                        <p>Crea nuevas cuentas de clientes y configura cuántos barberos/profesionales tiene cada local.</p>
                     </div>
                 </header>
 
-                <form id="create-client-form" class="service-form-card" style="max-width: 650px;">
-                    <h3>Datos del Nuevo Negocio</h3>
+                <form id="create-client-form" class="service-form-card" style="max-width: 720px;">
+                    <h3>Crear Nueva Cuenta de Cliente</h3>
 
                     <div class="form-row">
                         <div class="form-field">
@@ -473,13 +542,24 @@
 
                     <div class="form-row">
                         <div class="form-field">
+                            <label for="new-client-max-staff">Cantidad de Profesionales / Barberos en el local</label>
+                            <select id="new-client-max-staff" style="width: 100%; padding: 12px 14px; border: 1.5px solid var(--border); border-radius: 10px; font-family: inherit; background: var(--white); font-weight: 600;">
+                                <option value="1" selected>1 Profesional (Agenda individual)</option>
+                                <option value="2">2 Profesionales / Barberos (Ej. Barbería 2 sillones)</option>
+                                <option value="3">3 Profesionales / Barberos</option>
+                                <option value="4">4 Profesionales / Barberos</option>
+                                <option value="6">Hasta 6 Profesionales / Barberos</option>
+                            </select>
+                        </div>
+                        <div class="form-field">
                             <label for="new-client-phone">WhatsApp del Negocio (con 569)</label>
                             <input type="text" id="new-client-phone" placeholder="56912345678">
                         </div>
-                        <div class="form-field">
-                            <label for="new-client-address">Dirección (Opcional)</label>
-                            <input type="text" id="new-client-address" placeholder="Ej: Av. Central 450">
-                        </div>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="new-client-address">Dirección (Opcional)</label>
+                        <input type="text" id="new-client-address" placeholder="Ej: Av. Central 450">
                     </div>
 
                     <button type="submit" id="btn-create-client" class="btn-primary">Crear Cuenta Vitalicia y Generar Link</button>
@@ -493,6 +573,17 @@
                     <div style="display: flex; gap: 10px;">
                         <button type="button" id="btn-copy-summary" class="btn-secondary">Copiar Mensaje</button>
                         <a id="btn-send-client-wa" href="#" target="_blank" class="btn-outline-primary" style="background: #25d366; color: white; border-color: #25d366;">📲 Enviar por WhatsApp</a>
+                    </div>
+                </div>
+
+                <!-- LISTADO DE NEGOCIOS REGISTRADOS (PARA AJUSTAR CUPOS DE BARBEROS O VER LINKS) -->
+                <div class="service-form-card" style="margin-top: 28px;">
+                    <h3>📋 Negocios Activos en CitaFácil</h3>
+                    <p style="font-size: 13.5px; color: var(--muted); margin-bottom: 16px;">
+                        Aquí puedes ver todas las cuentas creadas y modificar cuántos barberos/profesionales tiene cada local.
+                    </p>
+                    <div id="master-tenants-list" class="bookings-grid">
+                        <p class="loading-text">Cargando negocios registrados...</p>
                     </div>
                 </div>
             </section>
